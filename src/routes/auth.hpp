@@ -97,8 +97,8 @@ namespace Auth {
             } else {
                 string token = make_token();
                 string expires = future_iso(TOKEN_TTL_SECONDS);
-                db_run("INSERT INTO sessions (token,user_id,expires_at) VALUES (?,?,?);",
-                       {token, r[0], expires});
+                if (!db_run("INSERT INTO sessions (token,user_id,expires_at) VALUES (?,?,?);",
+                       {token, r[0], expires})) { res.status=500; return; }
                 write_log("SUCCESS", "Login: " + u);
                 o.str("token", token);
                 o.str("role", r[1]);
@@ -122,6 +122,7 @@ namespace Auth {
                 std::istringstream ss(r[0]);
                 ss >> std::get_time(&tm_buf, "%Y-%m-%d %H:%M:%S");
                 if (!ss.fail()) {
+                    tm_buf.tm_isdst = -1;
                     std::time_t exp = std::mktime(&tm_buf);
                     std::time_t now = std::time(nullptr);
                     ttl = (long long)(exp - now);
@@ -141,9 +142,9 @@ namespace Auth {
             string role, name;
             if (!auth(req, role, name)) { res.status = 401; return; }
 
-            db_run("UPDATE sessions SET expires_at=? WHERE token=?;",
+            if (!db_run("UPDATE sessions SET expires_at=? WHERE token=?;",
                    {future_iso(TOKEN_TTL_SECONDS),
-                    req.get_header_value("Authorization").substr(7)});
+                    req.get_header_value("Authorization").substr(7)})) { res.status=500; return; }
 
             JObj o;
             o.str("message", "Token refreshed");
@@ -186,6 +187,7 @@ namespace Auth {
                 res.status = 400; o.str("error", "Password too short");
             } else if (db_run("UPDATE users SET password=? WHERE username=?;",
                               {hash_password(np), target})) {
+                db_run("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username=?);", {target});
                 write_log("SUCCESS", "Password changed: " + target);
                 o.str("status", "Password updated");
             } else {
@@ -234,8 +236,8 @@ namespace Auth {
             string role, name;
             if (!auth(req, role, name)) { res.status = 401; return; }
 
-            db_run("DELETE FROM sessions WHERE token=?;",
-                   {req.get_header_value("Authorization").substr(7)});
+            if (!db_run("DELETE FROM sessions WHERE token=?;",
+                   {req.get_header_value("Authorization").substr(7)})) { res.status=500; return; }
 
             JObj o;
             o.str("message", "Logged out");

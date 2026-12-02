@@ -10,6 +10,9 @@
 #include <cmath>
 #include <algorithm>
 #include <map>
+#include <regex>
+#include <locale>
+#include <limits>
 #include "../../lib/httplib.h"
 #include "../../database.hpp"
 #include "../../json.hpp"
@@ -20,21 +23,23 @@ namespace Example {
     using namespace httplib;
 
     inline bool parse(const string& body, vector<double>& out, string& err) {
-        auto a = body.find('[');
-        auto b = body.rfind(']');
-        if (a == string::npos || b == string::npos || b <= a) {
-            err = "No array found";
-            return false;
+        static const regex object(R"rx(^[ \t\r\n]*\{[ \t\r\n]*"data"[ \t\r\n]*:[ \t\r\n]*\[([^\[\]]*)\][ \t\r\n]*\}[ \t\r\n]*$)rx");
+        static const regex number(R"(^[ \t\r\n]*(-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)[ \t\r\n]*(,|$))");
+        smatch m;
+        if (body.size() > 4096 || !regex_match(body,m,object)) { err="Expected JSON data array (max 4096 bytes)"; return false; }
+        string rest=m[1].str();
+        out.clear();
+        while (rest.find_first_not_of(" \t\r\n")!=string::npos) {
+            if (!regex_search(rest,m,number)) { err="Element is not a JSON number"; return false; }
+            istringstream input(m[1].str()); input.imbue(locale::classic());
+            double v=0;
+            if (!(input>>v) || !isfinite(v) || abs(v)>1e150) { err="Number out of safe range"; return false; }
+            out.push_back(v);
+            bool comma=m[2]==",";
+            rest=m.suffix().str();
+            if (comma && rest.find_first_not_of(" \t\r\n")==string::npos) { err="Trailing comma"; return false; }
         }
-        stringstream ss(body.substr(a + 1, b - a - 1));
-        string tok;
-        while (getline(ss, tok, ',')) {
-            size_t s = tok.find_first_not_of(" \t");
-            if (s == string::npos) continue;
-            try { size_t used=0; auto value=stod(tok.substr(s), &used); if (!isfinite(value) || tok.substr(s).find_first_not_of(" \t\r\n", used)!=string::npos) throw invalid_argument("number"); out.push_back(value); }
-            catch (...) { err = "Element is not a number"; return false; }
-        }
-        if (out.empty()) { err = "Array is empty"; return false; }
+        if (out.empty()) { err="Array is empty"; return false; }
         return true;
     }
 

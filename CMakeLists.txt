@@ -43,3 +43,13 @@ if(MSVC)
     target_compile_options(rest_server PRIVATE /utf-8)
     target_compile_options(variant_tests PRIVATE /utf-8)
 endif()
+
+# HTTP regression client, run against a started local server.
+add_executable(http_tests tests/http_test.cpp)
+target_link_libraries(http_tests PRIVATE Threads::Threads)
+if(WIN32)
+    target_link_libraries(http_tests PRIVATE ws2_32)
+endif()
+if(MSVC)
+    target_compile_options(http_tests PRIVATE /utf-8)
+endif()
