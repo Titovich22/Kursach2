@@ -204,17 +204,18 @@ namespace Auth {
             string target = jget(req.body, "username");
 
             JObj o;
+            const auto target_role = db_row("SELECT role FROM users WHERE username=?;", {target});
             // Защита от удаления владельца и пустого имени.
             if (target.empty() || target == "owner1") {
                 res.status = 400;
                 o.str("error", "Invalid target");
             }
             // Проверяем, что пользователь существует, ДО удаления.
-            else if (db_row("SELECT id FROM users WHERE username=?;", {target}).empty()) {
+            else if (target_role.empty()) {
                 res.status = 404;
                 o.str("error", "User not found");
             }
-            else if (role == "admin" && target != name && db_row("SELECT role FROM users WHERE username=?;", {target})[0] != "user") {
+            else if (role == "admin" && target != name && target_role[0] != "user") {
                 res.status = 403; o.str("error", "Forbidden");
             }
             else if (db_run("DELETE FROM users WHERE username=?;", {target})) {

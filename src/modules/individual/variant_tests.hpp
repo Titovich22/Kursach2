@@ -16,6 +16,9 @@ inline std::vector<TestCase> run_tests() {
     auto zero=calculate({100,200,0,0,100,{}});
     auto neg=calculate({100,0,-200,0,50,{}});
     auto max=calculate({LIMIT,0,LIMIT,0,LIMIT,{}});
+    auto fractional=calculate(parse(body("0.1","0.3","0.2","0","0")));
+    auto tiny_negative=calculate(parse(body("0","0.001","0","0","0")));
+    auto extreme=calculate(parse(body("1e12","1e-300","0","0","0")));
     return {
         {"correct","Example 1: net 300000",a.net_cash_flow==300000},
         {"correct","Example 1: closing 350000",a.closing_balance==350000},
@@ -23,8 +26,8 @@ inline std::vector<TestCase> run_tests() {
         {"correct","Example 2: 300000 / 400000 / 1.30",b.net_cash_flow==300000 && b.closing_balance==400000 && b.sufficiency_ratio && fixed(*b.sufficiency_ratio)=="1.30"},
         {"correct","Surplus",a.liquidity=="surplus"},
         {"correct","Deficit",deficit.closing_balance==-150 && deficit.liquidity=="deficit"},
-        {"correct","Zero balance with payments",zero.liquidity=="zero_balance" && zero.sufficiency_ratio.has_value()},
-        {"boundary","All zero / undefined ratio",good(body("0","0","0","0","0")) && !z.sufficiency_ratio && z.closing_balance==0},
+        {"correct","Zero balance with payments / fractional rounding",zero.liquidity=="zero_balance" && zero.sufficiency_ratio.has_value() && fractional.liquidity=="zero_balance" && tiny_negative.liquidity=="zero_balance" && fixed(tiny_negative.closing_balance)=="0.00"},
+        {"boundary","All zero / undefined and extreme ratio",good(body("0","0","0","0","0")) && !z.sufficiency_ratio && z.closing_balance==0 && good(body("1e12","1e-300","0","0","0")) && ((extreme.sufficiency_ratio && std::isfinite(*extreme.sufficiency_ratio) && *extreme.sufficiency_ratio>1e300L) || extreme.ratio_out_of_range) && to_json(extreme).find(": inf")==std::string::npos},
         {"boundary","Signed investing inflow",good(body("100","0","-200","0","50")) && neg.net_cash_flow==-100},
         {"boundary","Maximum inputs",good(body("1e12","1e12","1e12","1e12","1e12")) && max.closing_balance==3e12},
         {"boundary","Minimum signed inputs",good(body("0","0","-1e12","0","-1e12"))},

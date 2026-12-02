@@ -20,7 +20,8 @@ struct Input {
 };
 struct Output {
     double net_cash_flow = 0, closing_balance = 0;
-    std::optional<double> sufficiency_ratio;
+    std::optional<long double> sufficiency_ratio;
+    bool ratio_out_of_range = false;
     std::string liquidity;
 };
 inline const std::array<std::string, 5> keys = {
@@ -76,27 +77,38 @@ inline std::string validate(const Input& in) {
     }
     return "";
 }
+// Format and classify amounts at the same two-decimal precision.
+inline std::string fixed(long double value, int precision=2) {
+    std::ostringstream s; s.imbue(std::locale::classic());
+    s << std::fixed << std::setprecision(precision) << value;
+    auto result = s.str();
+    if (!result.empty() && result.front()=='-' && result.find_first_not_of("0.",1)==std::string::npos)
+        result.erase(0,1);
+    return result;
+}
 inline Output calculate(const Input& in) {
     Output out;
-    double inflows = in.operating_inflows + in.investing_inflows;
-    double payments = in.operating_outflows + in.investing_outflows;
-    out.net_cash_flow = inflows - payments;
-    out.closing_balance = in.opening_balance + out.net_cash_flow;
-    if (payments > 0) out.sufficiency_ratio = inflows / payments;
-    if (out.closing_balance < 0) out.liquidity = "deficit";
-    else if (out.closing_balance == 0) out.liquidity = "zero_balance";
+    const long double inflows = static_cast<long double>(in.operating_inflows) + in.investing_inflows;
+    const long double payments = static_cast<long double>(in.operating_outflows) + in.investing_outflows;
+    const long double net = inflows - payments;
+    out.net_cash_flow = static_cast<double>(net);
+    out.closing_balance = static_cast<double>(static_cast<long double>(in.opening_balance) + net);
+    if (payments > 0) {
+        const long double ratio = inflows / payments;
+        if (std::isfinite(ratio)) out.sufficiency_ratio = ratio;
+        else out.ratio_out_of_range = true;
+    }
+    const auto balance_text = fixed(out.closing_balance);
+    if (balance_text == "0.00") out.liquidity = "zero_balance";
+    else if (balance_text.front() == '-') out.liquidity = "deficit";
     else out.liquidity = "surplus";
     return out;
-}
-inline std::string fixed(double value, int precision=2) {
-    std::ostringstream s; s.imbue(std::locale::classic());
-    s << std::fixed << std::setprecision(precision) << value; return s.str();
 }
 inline std::string to_json(const Output& o) {
     return "{\"net_cash_flow\":\"Чистый денежный поток: " + fixed(o.net_cash_flow)
         + "\",\"closing_balance\":\"Сальдо на конец периода: " + fixed(o.closing_balance)
         + "\",\"sufficiency_ratio\":\"Коэффициент достаточности: "
-        + (o.sufficiency_ratio ? fixed(*o.sufficiency_ratio) : "не определен")
+        + (o.sufficiency_ratio ? fixed(*o.sufficiency_ratio) : (o.ratio_out_of_range ? "вне диапазона" : "не определен"))
         + "\",\"liquidity\":\"" + o.liquidity + "\"}";
 }
 } // namespace TaskVariant

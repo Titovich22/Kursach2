@@ -49,6 +49,7 @@ namespace Example {
             vector<double> d;
             string err;
             if (!parse(req.body, d, err)) {
+                write_log("VALIDATION", "calc by " + name + ": " + err);
                 JObj o; o.str("error", err);
                 res.status = 400;
                 res.set_content(o.str(), "application/json");
@@ -82,9 +83,9 @@ namespace Example {
             string result = o.str();
 
             // Записываем с явным datetime (в C++), а не через SQL-функцию.
-            db_run("INSERT INTO works (user_id,datetime,input_json,result_json) "
+            if (!db_run("INSERT INTO works (user_id,datetime,input_json,result_json) "
                    "VALUES (?,?,?,?);",
-                   {to_string(uid), now_iso(), req.body, result});
+                   {to_string(uid), now_iso(), req.body, result})) { res.status = 500; return; }
             res.set_content(result, "application/json");
         });
 

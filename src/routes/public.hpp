@@ -37,7 +37,7 @@ namespace Public {
             o.int_("total_accounts",          count("SELECT COUNT(*) FROM users;"));
             o.int_("successful_calculations", count("SELECT COUNT(*) FROM works;"));
             o.int_("failed_validations",
-                   count("SELECT COUNT(*) FROM works WHERE result_json LIKE '%error%';"));
+                   count("SELECT COUNT(*) FROM logs WHERE status='VALIDATION';"));
             res.set_content(o.str(), "application/json");
         });
 
@@ -107,7 +107,7 @@ namespace Public {
                 {"DB handle active",             db != nullptr},
                 {"Users table accessible",       !db_row("SELECT 1 FROM users LIMIT 1;").empty()},
                 {"Logs table accessible",        !db_row("SELECT 1 FROM logs LIMIT 1;").empty()},
-                {"Log write works",              (write_log("INFO","test"), true)},
+                {"Log write works",              write_log("INFO","test")},
                 {"Hash not empty",               !h.empty()},
                 {"Verify accepts valid",         verify_password("test", h)},
                 {"Verify rejects invalid",       !verify_password("wrong", h)},
